@@ -15,7 +15,7 @@ IDS_EXCLUIR = [
 
 # Opcional: adicione aqui pesagens posteriores a 2026-07-10 se o peso mudou
 PESO_MANUAL = [
-    # ("2026-09-15", 78.5),
+    ("2026-02-02", 92.3),
 ]
 
 
