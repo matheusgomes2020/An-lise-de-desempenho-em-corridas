@@ -30,12 +30,13 @@ Este projeto transforma exportações brutas de sensores vestíveis (GPS, barôm
 
 ## Arquitetura do Pipeline
 
-| Etapa | Notebook | Escopo Técnico |
+| Etapa | Arquivo | Escopo Técnico |
 | :--- | :--- | :--- |
-| **01. Ingestão & ETL** | `01_ingestao_tratamento.ipynb` | Extração, padronização temporal e consolidação dos registros de corrida e segmentos de 100 m. |
-| **02. Análise Exploratória** | `02_eda_evolucao_fisiologica.ipynb` | Evolução longitudinal (2024–2026), eficiência aeróbica, impacto da composição corporal e análise de splits. |
-| **03. Perfis de Treino** | `03_clusterizacao_kmeans_pca.ipynb` | Padronização (`StandardScaler`), seleção de `K=5` (Cotovelo + Silhouette), projeção `PCA` e migração anual de perfis. |
-| **04. GAP & Explicabilidade** | `04_modelagem_gap_xgboost_shap.ipynb` | Funil de saneamento físico, recálculo de alvo ancorado no plano, `GroupShuffleSplit`/`GroupKFold`, tuning do `XGBoost` e explicabilidade global/local via `SHAP`. |
+| **00. Ingestão & ETL** | `etl_telemetria_huawei.py` | Extração das exportações do Huawei Health, integração do histórico de peso corporal e geração das bases consolidadas (por sessão e trechos de 100 m). |
+| **01. EDA Macro** | `01_eda_macro_evolucao.ipynb` | Evolução longitudinal das corridas ($\ge$ 3 km) entre 2024 e 2026: volume, ritmo, eficiência aeróbica e composição corporal. |
+| **02. EDA Tática & Relevo** | `02_eda_tatica_e_relevo.ipynb` | Comportamento intrasséries (splits, ritmo por quilômetro) e diagnóstico exploratório do impacto do relevo e altimetria. |
+| **03. Perfis de Treino** | `03_clusterizacao_kmeans.ipynb` | Padronização (`StandardScaler`), seleção de `K=5` (Cotovelo + Silhouette), projeção `PCA` (3 componentes / 89,3% da variância) e migração anual de perfis. |
+| **04. GAP & Explicabilidade** | `04_modelagem_gap_xgboost_shap.ipynb` | Funil de saneamento físico, recálculo do alvo ancorado no plano, `GroupShuffleSplit`/`GroupKFold`, tuning do `XGBoost` e explicabilidade global/local via `SHAP`. |
 
 ---
 
@@ -95,14 +96,14 @@ A análise local permite auditar previsões trecho a trecho em cenários extremo
 
 ```text
 ├── data/
-│   ├── raw/                  # Exportações brutas de telemetria
-│   └── processed/            # Bases consolidadas por sessão e trechos de 100 m
-├── notebooks/
-│   ├── 01_ingestao_tratamento.ipynb
-│   ├── 02_eda_evolucao_fisiologica.ipynb
-│   ├── 03_clusterizacao_kmeans_pca.ipynb
-│   └── 04_modelagem_gap_xgboost_shap.ipynb
+│   ├── raw/                               # Exportações brutas de telemetria
+│   └── processed/                         # Bases consolidadas por sessão e trechos de 100 m
 ├── reports/
-│   └── figures/              # Gráficos exportados em alta resolução (150 dpi)
+│   └── figures/                           # Gráficos exportados em alta resolução (150 dpi)
+├── etl_telemetria_huawei.py               # Script de ETL e consolidação de peso/telemetria
+├── 01_eda_macro_evolucao.ipynb            # Análise exploratória macro (evolução 2024–2026)
+├── 02_eda_tatica_e_relevo.ipynb           # Análise tática de splits e impacto do relevo
+├── 03_clusterizacao_kmeans.ipynb          # Perfis fisiológicos (K-Means K=5 + PCA)
+├── 04_modelagem_gap_xgboost_shap.ipynb    # Curva empírica de GAP (XGBoost + SHAP)
 ├── requirements.txt
 └── README.md
