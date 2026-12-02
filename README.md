@@ -1,104 +1,108 @@
-# 🏃‍♂️ Telemetria de Corrida (2024–2026): Engenharia de Dados, Fisiologia do Relevo e Clusterização
+# Telemetria de Corrida & Modelagem de GAP Pessoal (K-Means, PCA, XGBoost e SHAP)
 
-Projeto *end-to-end* de Ciência de Dados construído a partir de dados brutos exportados do **Huawei Health** (2024 a 2026). O pipeline transforma arquivos JSON complexos de sensores vestíveis em três bases analíticas sincronizadas — **Macro (sessão)**, **Meso (quilômetro)** e **Micro (fatias de 100 m)** — para investigar evolução aeróbica, impacto da variação de massa corporal, custo biomecânico de inclinação e perfis de treinamento via Machine Learning não supervisionado.
+Pipeline de Ciência de Dados ponta a ponta aplicado a **2+ anos de telemetria real de corrida (2024–2026)**, integrando engenharia de dados granulares (trechos de 100 m), descoberta não supervisionada de perfis fisiológicos e modelagem preditiva explicável para inferir uma **curva empírica pessoal de GAP (*Grade Adjusted Pace*)** sem vazamento de dados.
 
----
-
-## 🎯 Perguntas de Negócio e Fisiologia Respondidas
-
-1. **Evolução Longitudinal:** Como a retomada de consistência em 2026 e a perda de **11,3 kg** (de `90,5 kg` para `79,2 kg`) deslocaram a relação entre ritmo e frequência cardíaca?
-2. **Tática de Prova:** Como a gestão de esforço (*split* positivo vs. negativo) muda conforme a distância-alvo fechada (`Base 5K`, `6K`, `7K`, `8K` e `10K`)?
-3. **Física do Relevo e Inércia Cardíaca:** Qual é a penalidade real em segundos/km e cadência em diferentes faixas de inclinação, e qual o atraso (*cardiac lag*) entre o esforço da subida e a resposta do batimento?
-4. **Descoberta de Perfis de Treino:** Um algoritmo não supervisionado (**K-Means**) consegue identificar automaticamente os tipos de sessão e a mudança de fase fisiológica entre 2024, 2025 e 2026 sem receber rótulos de ano ou peso?
+![Python](https://img.shields.io/badge/Python-3.11+-3776AB?style=flat&logo=python&logoColor=white)
+![Scikit-Learn](https://img.shields.io/badge/Scikit--Learn-K--Means%20%7C%20PCA-F7931E?style=flat&logo=scikitlearn&logoColor=white)
+![XGBoost](https://img.shields.io/badge/XGBoost-3.4-189AB4?style=flat)
+![SHAP](https://img.shields.io/badge/SHAP-Explainability-FF0051?style=flat)
 
 ---
 
-## 🏗️ Arquitetura do Pipeline ETL (`src/etl_telemetria_huawei.py`)
+## Contexto e Problema
 
-Os dados brutos do relógio chegam como séries temporais irregulares (`tp=h-r`, `tp=s-r`, `tp=alti`, `tp=rs`). O script de ETL realiza:
+Plataformas esportivas como o Strava utilizam curvas genéricas de *Grade Adjusted Pace* (GAP) baseadas em médias populacionais para estimar o esforço equivalente no plano. Na prática, o custo real de uma subida varia conforme a biomecânica individual, a inércia dos metros anteriores, a fadiga acumulada e variações de massa corporal ao longo do tempo.
 
-* **Sincronização em 3 Escalas:** Ancora os cortes nos *splits* oficiais do relógio (`partTimeMap`) e interpola sensores para gerar:
-  * `df_corridas.csv`: Visão macro consolidada por sessão (**227 sessões**).
-  * `df_por_km.csv`: Visão meso com splits quilômetro a quilômetro.
-  * `df_por_100m.csv`: Visão micro fatiada a cada 100 metros com variáveis defasadas de inclinação (`inclinacao_lag1_pct` e `inclinacao_lag2_pct`) para capturar inércia cardíaca.
-* **Saneamento Guiado por Domínio:**
-  * Remoção de atividades registradas incorretamente (ex.: sessões de ciclismo identificadas por anomalias de cadência e horário).
-  * Filtro de corridas válidas de rua (`distancia_km >= 2.0` e `pace_dec < 8.0 min/km`, separando corrida de caminhada).
-  * Interpolação linear (`np.interp`) do histórico de pesagens para preencher séries contínuas de `peso_kg` sem *data leakage* futuro.
-* **Privacidade (LGPD):** Coordenadas geográficas brutas (latitude/longitude) são descartadas durante a extração, mantendo apenas métricas fisiológicas, cadência e variação altimétrica relativa.
+Este projeto transforma exportações brutas de sensores vestíveis (GPS, barômetro, frequência cardíaca e cadência) em respostas quantitativas para duas perguntas:
+1. **Estrutura dos treinos (Não Supervisionado):** Quais perfis fisiológicos reais existem no histórico e como o padrão de treinamento evoluiu entre 2024 e 2026?
+2. **Física do ritmo (Supervisionado + XAI):** Quantos segundos por quilômetro cada `+1%` de subida custa, quanto cada `-1%` de descida devolve e como terreno, fadiga, BPM e peso corporal interagem em trechos de 100 metros?
 
 ---
 
-## 📊 Principais Descobertas
+## Principais Resultados
 
-### 1. Evolução Aeróbica vs. Massa Corporal (2024–2026)
-A análise longitudinal evidencia três fases distintas: atividade intensa em 2024, destreinamento e ganho de massa em 2025 (pico de `90,5 kg`), e retomada estruturada em 2026 com queda contínua para `79,2 kg` e ganho expressivo de eficiência aeróbica (`m/min por BPM`).
-
-![Eficiência Aeróbica vs Peso Corporal](images/02_eficiencia_vs_peso_corporal.png)
-
----
-
-### 2. Estratégia Km a Km e Gestão de *Split*
-Em 2026, as distâncias-alvo fechadas concentram os treinos estruturados. Enquanto provas curtas (`Base 5K` e `Base 6K`) apresentam leve desaceleração na segunda metade (`+7 s/km` e `+4 s/km`) devido à topografia inicial do percurso, treinos longos apresentam *split* negativo consistente (`-7 s/km` na `Base 8K` e `-20 s/km` na `Base 10K`).
-
-![Estratégia Km por Distância](images/05_estrategia_km_por_distancia_2026.png)
+* **Descoberta de 5 perfis fisiológicos (`K-Means K=5` + `PCA`):** A redução dimensional sobre 185 corridas ($\ge$ 3 km) preservou **89,3% da variância em 3 eixos ortogonais** — **Intensidade/Velocidade (`PC1`: 48,8%)**, **Volume (`PC2`: 22,1%)** e **Deriva Cardíaca (`PC3`: 18,5%)**.
+* **Modelagem sem *Data Leakage* (`XGBoost` + `GroupKFold`):** Em **10.697 trechos limpos de 100 m** (193 sessões), o XGBoost regularizado superou a regressão linear (`Ridge`) em todas as métricas fora da amostra, atingindo **MAE de 23,45 s/km no CV** (`R² = 0,263`) e **21,94 s/km no Teste Holdout** (`R² = 0,368`), com redução de **33% no gap de overfitting** entre treino e validação.
+* **Curva Empírica de GAP Pessoal (assimetria de `1,73x`):** Em rampas contínuas (`0%` a `±6%`), cada **`+1%` de subida custa `+4,9 s/km`** (com quebra acentuada a partir de `+6%`: `+29,1 s/km`), enquanto cada **`-1%` de descida devolve `-2,8 s/km`** — revelando um **teto de frenagem excêntrica a partir de `-4%` (`-16,5 s/km`)**.
+* **Explicabilidade (`SHAP`):** Além da inclinação instantânea (`8,93 s/km` de impacto médio absoluto), a **inclinação dos 100 m anteriores (`lag1`: `6,20 s/km`)** emergiu como o 2º maior driver do ritmo, quantificando a "memória mecânica" do relevo. Em subidas íngremes (`+7,5%`), o modelo também isolou a penalidade gravitacional do peso corporal (até **`+10,0 s/km`** extras na fase de `88,5 kg`).
 
 ---
 
-### 3. Física do Relevo, Cadência e Atraso Cardíaco (Escala 100 m)
-A análise de mais de 10.900 trechos válidos de 100 m quantificou o custo biomecânico do terreno e comprovou o *cardiac lag* (o pico de BPM ocorre entre 100 m e 200 m após o topo da elevação):
+## Arquitetura do Pipeline
 
-| Faixa de Inclinação | Trechos (100 m) | Pace Médio | Δ Pace vs. Média Sessão | BPM Médio | Cadência Média |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| **Descida Forte (`< -4%`)** | 1.382 | `6:08/km` | `-23,6 s/km` | 152,4 bpm | 164,6 spm |
-| **Descida Leve (`-4%` a `-1,5%`)** | 2.726 | `6:09/km` | `-16,3 s/km` | 151,4 bpm | 164,3 spm |
-| **Plano (`-1,5%` a `+1,5%`)** | 3.551 | `6:11/km` | `-4,8 s/km` | 153,6 bpm | 164,1 spm |
-| **Subida Leve (`+1,5%` a `+3,5%`)** | 1.516 | `6:34/km` | `+8,8 s/km` | 157,4 bpm | 162,0 spm |
-| **Subida Moderada (`+3,5%` a `+6%`)** | 1.395 | `6:43/km` | `+16,2 s/km` | 157,9 bpm | 160,6 spm |
-| **Subida Forte (`> +6%`)** | 392 | `6:59/km` | `+32,5 s/km` | 159,7 bpm | 159,6 spm |
-
-> **Insight Biomecânico:** Sair do plano para subidas acima de `+6%` impõe uma penalidade média de **~37 s/km** e reduz a cadência em **4,5 passos/min**.
-
-![Raio-X Micro 100m](images/07_raio_x_100m_atraso_cardiaco.png)
+| Etapa | Notebook | Escopo Técnico |
+| :--- | :--- | :--- |
+| **01. Ingestão & ETL** | `01_ingestao_tratamento.ipynb` | Extração, padronização temporal e consolidação dos registros de corrida e segmentos de 100 m. |
+| **02. Análise Exploratória** | `02_eda_evolucao_fisiologica.ipynb` | Evolução longitudinal (2024–2026), eficiência aeróbica, impacto da composição corporal e análise de splits. |
+| **03. Perfis de Treino** | `03_clusterizacao_kmeans_pca.ipynb` | Padronização (`StandardScaler`), seleção de `K=5` (Cotovelo + Silhouette), projeção `PCA` e migração anual de perfis. |
+| **04. GAP & Explicabilidade** | `04_modelagem_gap_xgboost_shap.ipynb` | Funil de saneamento físico, recálculo de alvo ancorado no plano, `GroupShuffleSplit`/`GroupKFold`, tuning do `XGBoost` e explicabilidade global/local via `SHAP`. |
 
 ---
 
-### 4. Clusterização de Perfis de Treino (K-Means + PCA)
-Aplicando `StandardScaler` e **K-Means ($K = 4$)** sobre 5 variáveis fisiológicas (`distancia_km`, `pace_dec`, `bpm_medio`, `pct_tempo_bpm_165+`, `deriva_cardiaca`), o modelo identificou quatro perfis distintos — com **69,4% da variância total** preservada nos dois primeiros componentes do PCA (**PC1 = 48,9%** Intensidade; **PC2 = 20,6%** Volume):
+## Etapa 03 — Perfis Fisiológicos (K-Means + PCA)
 
-* **Leve / Regenerativo (`n=61`):** `4,58 km` | `7:07/km` | `145,2 bpm`
-* **Moderado — Esforço Alto (`n=36`):** `4,53 km` | `6:43/km` | `159,9 bpm` *(51% dos treinos de 2025; caiu para 5% em 2026)*
-* **Base Aeróbica Longa (`n=56`):** `7,09 km` | `6:20/km` | `148,5 bpm` *(38% dos treinos de 2026)*
-* **Ataque / Tempo Run (`n=43`):** `6,44 km` | `5:35/km` | `165,4 bpm`
+As 185 sessões consolidadas ($\ge$ 3 km) foram padronizadas em 5 variáveis (`distancia_km`, `pace_dec`, `bpm_medio`, `pct_tempo_bpm_165+` e `deriva_cardiaca`) e segmentadas em 5 perfis ordenados por exigência fisiológica: *Base Leve / Regenerativo*, *Esforço Alto (Baixa Eficiência)*, *Cruzeiro Aeróbico*, *Longão Ritmado* e *Limiar Curto / 5K Forte*.
 
-![Clusters K-Means e PCA](images/09_clusters_kmeans_pca_evolucao.png)
+| Variável Original | PC1 (48,8% — Intensidade) | PC2 (22,1% — Volume) | PC3 (18,5% — Fadiga/Deriva) |
+| :--- | :---: | :---: | :---: |
+| `distancia_km` | `0.190` | **`0.821`** | `-0.277` |
+| `pace_dec` | **`-0.491`** | `-0.280` | `0.176` |
+| `bpm_medio` | **`0.575`** | `-0.310` | `-0.102` |
+| `pct_tempo_bpm_165+` | **`0.590`** | `-0.289` | `-0.001` |
+| `deriva_cardiaca` | `0.211` | `0.260` | **`0.939`** |
+
+![Mapa 2D dos Perfis de Treino e Evolução Anual](reports/figures/09_clusters_kmeans_pca_evolucao.png)
 
 ---
 
-## 📁 Estrutura do Repositório
+## Etapa 04 — Modelagem Preditiva de GAP (XGBoost + SHAP)
+
+### 1. Saneamento Físico e Prevenção de *Data Leakage*
+A base granular bruta (`12.121` trechos / `227` sessões) passou por um funil documentado para remover artefatos de sensor sem distorcer o fenômeno físico:
+* **Filtros físicos:** sessões $\ge$ 3 km, trechos completos (`95–105 m`), exclusão da arrancada (`trecho_100m >= 2`), inclinação plausível (`[-12%, +12%]` contra picos de barômetro de `±40%`), corrida contínua (`cadencia_media >= 140`, `pace` entre `3:30` e `9:30/km`) e corte de falhas ópticas de pulso (`bpm_medio >= 110`), resultando em **10.697 trechos válidos (193 corridas)**.
+* **Recálculo do alvo (`delta_pace_plano`):** o delta pré-calculado no arquivo bruto continha distorções de até `-617 s/km` causadas por pausas na média original. O alvo foi recalculado sobre a base limpa e ancorado na **mediana dos trechos planos (`-1,5%` a `+1,5%`)** de cada corrida.
+* **Auditoria anti-vazamento:** variáveis consequência do ritmo (`cadencia_*`, `tempo_seg`, `delta_bpm`) foram removidas de `X`. A divisão treino/teste foi feita exclusivamente por **corrida inteira** via `GroupShuffleSplit` (`154` corridas no treino / `39` corridas inéditas no teste; **0 sessões em comum**) e otimização via `GridSearchCV` com `GroupKFold (5x)`.
+
+### 2. Benchmark de Modelos e Regularização
+
+| Modelo | Treino MAE (s/km) | CV MAE (s/km) | Teste MAE (s/km) | Treino R² | CV R² | Teste R² | Gap R² (Tr–CV) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| Baseline (Dummy Mediana) | — | 28,39 | 28,44 | — | -0,002 | 0,000 | — |
+| Linear (Ridge) | — | 25,20 | 24,17 | — | 0,179 | 0,245 | — |
+| XGBoost (Inicial) | 19,84 | 23,52 | 21,94 | 0,481 | 0,258 | 0,373 | 0,223 |
+| **XGBoost (Regularizado)** | **20,99** | **23,45** | **21,94** | **0,411** | **0,263** | **0,368** | **0,149** |
+
+> *Nota metodológica:* Como variáveis de sessão (`peso_kg`, `dist_total_m`) são constantes dentro de uma mesma corrida, árvores profundas tendem a memorizar sessões individuais. A regularização (`max_depth=4`, `n_estimators=250`, `min_child_weight=20`, `reg_lambda=5.0`) reduziu o *overfitting* em **33%** mantendo o melhor desempenho em validação cruzada.
+
+### 3. Explicabilidade Global e Curva Empírica de GAP
+
+![SHAP Global Beeswarm](reports/figures/11_shap_global_beeswarm.png)
+
+![Curva Empírica de GAP Pessoal e Dependências SHAP](reports/figures/12_curva_gap_pessoal_shap.png)
+
+### 4. Decomposição Local (`SHAP Waterfall`) e Limites Causais
+
+A análise local permite auditar previsões trecho a trecho em cenários extremos do conjunto de teste:
+* **Subida íngreme (`+7,5%` | `88,5 kg` | Real: `+69,0 s/km` vs. Previsto: `+51,0 s/km`):** soma de `+26,32 s/km` da inclinação atual, `+10,00 s/km` da interação com peso corporal elevado e `+9,43 s/km` da inércia dos 100 m anteriores.
+* **Chegada em descida de 10 km (`-5,2%` | `181 bpm` | Real: `-106,2 s/km` vs. Previsto: `-64,0 s/km`):** combinação de `-27,70 s/km` de 300 m contínuos em declive, `-11,05 s/km` de esforço cardíaco máximo e `-14,51 s/km` de aceleração final (*kick*).
+* **Distinção entre contribuição preditiva e causalidade:** no *sprint* final de 10 km, `ganho_elev_acum_m = 159,7 m` aparece com contribuição negativa (`-11,26 s/km`). Trata-se de um **proxy posicional** (valores de teto altimétrico só ocorrem nos metros finais dos percursos longos, onde há aceleração de chegada), e não de um efeito físico de que acumular subidas acelere o corredor.
+
+![SHAP Local Subida Íngreme](reports/figures/13_shap_waterfall_subida.png)
+
+---
+
+## Estrutura do Repositório
 
 ```text
-├── src/
-│   └── etl_telemetria_huawei.py          # Pipeline de extração, limpeza e sincronização em 3 escalas
+├── data/
+│   ├── raw/                  # Exportações brutas de telemetria
+│   └── processed/            # Bases consolidadas por sessão e trechos de 100 m
 ├── notebooks/
-│   ├── 01_eda_macro_evolucao.ipynb       # Análise longitudinal (2024–2026), peso e faixas de distância
-│   ├── 02_eda_tatica_e_relevo.ipynb      # Estratégia km a km, splits e biomecânica em trechos de 100 m
-│   └── 03_clusterizacao_kmeans.ipynb     # Seleção de K (Elbow/Silhouette), K-Means e projeção PCA
-├── images/                               # Gráficos exportados em alta resolução (300 DPI)
+│   ├── 01_ingestao_tratamento.ipynb
+│   ├── 02_eda_evolucao_fisiologica.ipynb
+│   ├── 03_clusterizacao_kmeans_pca.ipynb
+│   └── 04_modelagem_gap_xgboost_shap.ipynb
+├── reports/
+│   └── figures/              # Gráficos exportados em alta resolução (150 dpi)
+├── requirements.txt
 └── README.md
-```
-
----
-
-## 🛠️ Stack Tecnológica
-
-* **Linguagem:** Python 3.11+
-* **Manipulação e ETL:** Pandas, NumPy
-* **Visualização:** Matplotlib, Seaborn
-* **Machine Learning:** Scikit-Learn (`StandardScaler`, `KMeans`, `PCA`, `silhouette_score`)
-
----
-
-## 🚀 Próximos Passos (Roadmap)
-
-* [ ] **Notebook 04 — Modelagem Preditiva de GAP Personalizado (`XGBoost` + `SHAP`):** Treinamento supervisionado com validação agrupada por sessão (`GroupKFold` em `record_id`) para isolar o efeito marginal de inclinação, atraso cardíaco e perda de peso sobre o ritmo e a frequência cardíaca.
