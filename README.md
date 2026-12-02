@@ -119,14 +119,3 @@ A análise local permite auditar previsões trecho a trecho em cenários extremo
 * **Visualização:** Matplotlib, Seaborn
 
 ---
-
-## Como Executar
-
-```bash
-git clone [https://github.com/matheusgomes2020/](https://github.com/matheusgomes2020/)<nome-do-repositorio>.git
-cd <nome-do-repositorio>
-pip install -r requirements.txt
-python etl_telemetria_huawei.py
-```
-
-Em seguida, execute os notebooks na ordem sequencial (`01` a `04`) para reproduzir as análises exploratórias, a segmentação de perfis e a modelagem de GAP.
